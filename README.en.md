@@ -2,7 +2,7 @@
 
 # weekly-news-video
 
-> Version: `v1.1.0` ｜ [Changelog](./CHANGELOG.md)
+> Version: `v1.2.0` ｜ [Changelog](./CHANGELOG.md)
 
 An end-to-end AI Agent skill for producing **~3-minute vertical weekly news recap videos (1080×1920)** and **3 cover variants** on any topic (Sports, AI, Auto, Tech, Finance, etc.) in Chinese.
 
@@ -15,6 +15,7 @@ Given a topic, the agent automates: **Beijing-time week calculation → news sea
 - **Strict Beijing-Time Window**: Locks the exact Monday–Sunday range of the previous week (`week.py`) and verifies first-occurrence dates to filter out stale news.
 - **Real Media Only**: Scrapes authentic photos and HTML5 videos from original news articles and public media (enforcing ≥ 40% real video duration; no AI-generated visuals).
 - **Unified Script & Storyboard**: `episode.py` defines narration, pronunciation overrides (`say`), manual subtitle breaks (`sub`), and shot timing in one place.
+- **Douyin layout** keeps the footage vertically centered and reserves room for navigation, reactions and comments. Check the preview on your target device.
 - **Broadcast-Ready Output**: 1080×1920 @ 30fps, segmented progress bar, summary info cards, original 120 BPM ducked BGM, and loudness normalization (`-16 to -14 LUFS`, true peak `< -1 dBFS`).
 - **Quality Gates**: Pre-render validation (`check.py pre`), post-render frame sheet review (`check.py post`), and Whisper ASR verification (`transcribe.py`).
 - **Multi-Format Covers**: Generates **9:16 Vertical**, **16:9 Horizontal**, and **3:4** covers in one command.

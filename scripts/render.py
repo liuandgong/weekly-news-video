@@ -16,7 +16,15 @@ TOOLS = pathlib.Path(__file__).resolve().parent
 W, H, FPS = 1080, 1920, 30
 ORANGE = (254, 88, 44)
 BG = (13, 14, 19)
-PANEL = (0, 420, 1080, 810)          # x, y, w, h
+# 1080×1920 抖音竖屏。素材可铺满宽度，文字避开导航、右侧操作栏和底部评论。
+PANEL = (0, (H - 810) // 2, W, 810)
+LEFT, RIGHT = 100, 912
+TEXT_WIDTH = RIGHT - LEFT
+TEXT_CENTER = (LEFT + RIGHT) // 2
+TAG_Y, HEAD_CENTER, PROGRESS_Y = 252, 353, 407
+HIGHLIGHT_CENTER = 493
+SUB_CENTER = 1220
+CARD_HEIGHT = 600
 GAP, ITEM_GAP, LEAD, ENDCARD = 0.10, 0.22, 0.15, 3.2
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import font_file
@@ -210,84 +218,95 @@ def rounded(size, r, fill):
     return im
 
 
+def fit_layer(layer, width, height):
+    scale = min(1, width / layer.width, height / layer.height)
+    if scale == 1:
+        return layer
+    return layer.resize((max(1, int(layer.width * scale)), max(1, int(layer.height * scale))), Image.LANCZOS)
+
+
 def hl_layer(l1, l2):
-    a = text_layer(l1, 46, (255, 255, 255), 5, (0, 0, 0))
-    b = text_layer(l2, 84 if len(l2) <= 10 else 66, (255, 255, 255))
-    pad = 26
-    box = rounded((b.width + pad * 2, b.height + pad + 8), 18, ORANGE + (255,))
-    box.alpha_composite(b, (pad, pad // 2 + 4))
-    im = Image.new("RGBA", (max(a.width, box.width), a.height + 14 + box.height), (0, 0, 0, 0))
-    im.alpha_composite(a, ((im.width - a.width) // 2, 0))
-    im.alpha_composite(box, ((im.width - box.width) // 2, a.height + 14))
-    return im
+    # 单行花字放在进度条下，给画面下方的字幕留出独立空间。
+    a = text_layer(l1, 36, stroke=2)
+    b = text_layer(l2, 52)
+    box = rounded((b.width + 40, b.height + 20), 14, ORANGE + (255,))
+    box.alpha_composite(b, (20, 10))
+    im = Image.new("RGBA", (a.width + 22 + box.width, max(a.height, box.height)))
+    im.alpha_composite(a, (0, (im.height - a.height) // 2))
+    im.alpha_composite(box, (a.width + 22, (im.height - box.height) // 2))
+    return fit_layer(im, TEXT_WIDTH, 84)
 
 
 def card_layer(card):
-    x, y, w, h = PANEL
-    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    im.alpha_composite(rounded((w - 80, h - 60), 36, (13, 14, 19, 225)), (40, 30))
+    # 信息卡和字幕各占独立高度。最多五行，额外预留入场动画的 40 px。
+    w, h = TEXT_WIDTH, CARD_HEIGHT
+    im = rounded((w, h), 32, (13, 14, 19, 230))
     d = ImageDraw.Draw(im)
-    tl = text_layer(card["title"], 64, ORANGE)
-    im.alpha_composite(tl, ((w - tl.width) // 2, 90))
-    d.line((w / 2 - 60, 90 + tl.height + 22, w / 2 + 60, 90 + tl.height + 22), fill=ORANGE, width=6)
-    top = 90 + tl.height + 70
+    pad = 32
+    inner = w - pad * 2
+    tl = fit_layer(text_layer(card["title"], 54, ORANGE), inner, 62)
+    im.alpha_composite(tl, ((w - tl.width) // 2, 32))
+    d.line((w // 2 - 52, 112, w // 2 + 52, 112), fill=ORANGE, width=5)
+    top = 135
     if "bars" in card:
-        mx = max(v for _, v in card["bars"])
-        rowh = (h - top - 110) / len(card["bars"])
+        mx = max(1, max(v for _, v in card["bars"]))
+        rowh = (h - top - 72) / len(card["bars"])
         for i, (lab, v) in enumerate(card["bars"]):
-            cy = top + i * rowh + rowh / 2
-            lt = text_layer(lab, 44)
-            im.alpha_composite(lt, (110, int(cy - lt.height / 2)))
-            bw = int(560 * v / mx)
-            d.rounded_rectangle((330, cy - 22, 330 + bw, cy + 22), 10, fill=ORANGE)
-            vt = text_layer(f"{v}%", 44, ORANGE)
-            im.alpha_composite(vt, (330 + bw + 20, int(cy - vt.height / 2)))
+            cy = int(top + (i + .5) * rowh)
+            lt = fit_layer(text_layer(lab, 40), 180, rowh - 12)
+            im.alpha_composite(lt, (pad, cy - lt.height // 2))
+            bw = int(390 * v / mx)
+            d.rounded_rectangle((230, cy - 16, 230 + bw, cy + 16), 8, fill=ORANGE)
+            vt = fit_layer(text_layer(f"{v}%", 40, ORANGE), inner - 230 - bw, rowh - 12)
+            im.alpha_composite(vt, (246 + bw, cy - vt.height // 2))
         if card.get("note"):
-            nt = text_layer(card["note"], 30, (170, 170, 180), bold=False)
-            im.alpha_composite(nt, ((w - nt.width) // 2, h - 95))
+            nt = fit_layer(text_layer(card["note"], 30, (170, 170, 180), bold=False), inner, 40)
+            im.alpha_composite(nt, ((w - nt.width) // 2, h - 56))
     else:
         rows = card["rows"]
-        rowh = min(130, (h - top - 70) / len(rows))
+        rowh = min(144, (h - top - 25) / len(rows))
+        top += (h - top - 25 - rowh * len(rows)) / 2
         for i, (lab, val) in enumerate(rows):
-            cy = top + i * rowh + rowh / 2
+            cy = int(top + (i + .5) * rowh)
             if val:
-                lt = text_layer(lab, 52)
-                vt = text_layer(val, 58, ORANGE)
-                im.alpha_composite(lt, (120, int(cy - lt.height / 2)))
-                im.alpha_composite(vt, (w - 120 - vt.width, int(cy - vt.height / 2)))
+                lt = fit_layer(text_layer(lab, 46), inner * .43, rowh - 16)
+                vt = fit_layer(text_layer(val, 50, ORANGE), inner - lt.width - 28, rowh - 16)
+                im.alpha_composite(lt, (pad, cy - lt.height // 2))
+                im.alpha_composite(vt, (w - pad - vt.width, cy - vt.height // 2))
                 if i < len(rows) - 1:
-                    d.line((120, cy + rowh / 2, w - 120, cy + rowh / 2), fill=(60, 62, 70), width=2)
+                    d.line((pad, cy + rowh / 2, w - pad, cy + rowh / 2), fill=(60, 62, 70), width=2)
             else:
-                lt = text_layer(lab, 60)
-                im.alpha_composite(lt, ((w - lt.width) // 2, int(cy - lt.height / 2)))
+                lt = fit_layer(text_layer(lab, 52), inner, rowh - 16)
+                im.alpha_composite(lt, ((w - lt.width) // 2, cy - lt.height // 2))
     return im
 
 
 def header_layer(item):
-    im = Image.new("RGBA", (W, 400), (0, 0, 0, 0))
-    tag = text_layer(f"{plan['title']} · {plan['range']}", 36, (220, 220, 225))
-    im.alpha_composite(tag, (60, 98))
-    # 条目号 + 标题
+    im = Image.new("RGBA", (W, PROGRESS_Y))
+    tag = fit_layer(text_layer(f"{plan['title']} · {plan['range']}", 36, (220, 220, 225)), TEXT_WIDTH, 46)
+    im.alpha_composite(tag, (LEFT, TAG_Y))
     nonum = plan.get("nonum", [])
-    if item in nonum:                       # 总结等段落不编号
-        tl = text_layer(plan["items"][item], 110, ORANGE)
-        im.alpha_composite(tl, (52, 205))
-        return im
-    total = len([i for i in items if i not in nonum])
-    num = text_layer(f"{items.index(item) + 1:02d}", 120, ORANGE)
-    im.alpha_composite(num, (52, 200))
-    of = text_layer(f"/{total:02d}", 34, (150, 150, 160))
-    im.alpha_composite(of, (52 + num.width + 6, 200 + num.height - of.height - 6))
-    tl = text_layer(plan["items"][item], 66 if len(plan["items"][item]) <= 9 else 56)
-    im.alpha_composite(tl, (52 + num.width + of.width + 34, 200 + (num.height - tl.height) // 2))
+    x = LEFT
+    if item not in nonum:
+        numbered = [i for i in items if i not in nonum]
+        num = fit_layer(text_layer(f"{numbered.index(item) + 1:02d}", 100, ORANGE), 150, 94)
+        of = text_layer(f"/{len(numbered):02d}", 31, (180, 180, 190))
+        im.alpha_composite(num, (x, HEAD_CENTER - num.height // 2))
+        x += num.width + 6
+        im.alpha_composite(of, (x, HEAD_CENTER + num.height // 2 - of.height - 4))
+        x += of.width + 24
+    tl = text_layer(plan["items"][item], 82 if item in nonum else 65,
+                    ORANGE if item in nonum else (255, 255, 255))
+    tl = fit_layer(tl, RIGHT - x, 88)
+    im.alpha_composite(tl, (x, HEAD_CENTER - tl.height // 2))
     return im
 
 
 def progress_layer(item):
     im = Image.new("RGBA", (W, 40), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    n, gap, x0 = len(items), 8, 60
-    sw = (W - 2 * x0 - gap * (n - 1)) / n
+    n, gap, x0 = len(items), 8, LEFT
+    sw = (TEXT_WIDTH - gap * (n - 1)) / n
     cur = items.index(item)
     for i in range(n):
         col = ORANGE + (255,) if i == cur else ((235, 235, 240, 200) if i < cur else (255, 255, 255, 60))
@@ -296,7 +315,10 @@ def progress_layer(item):
 
 
 def sub_layer(txt):
-    return text_layer(txt, 56 if dwidth(txt) <= 15 else max(40, int(56 * 15 / dwidth(txt))), (255, 255, 255), 7, (0, 0, 0))
+    sl = fit_layer(text_layer(txt, 56, stroke=3), TEXT_WIDTH - 40, 68)
+    plate = rounded((sl.width + 40, sl.height + 22), 16, (8, 9, 14, 195))
+    plate.alpha_composite(sl, (20, 11))
+    return plate
 
 
 def hook_layer():
@@ -308,14 +330,14 @@ def hook_layer():
     im = Image.new("RGBA", (box.width, box.height + 30 + sm.height), (0, 0, 0, 0))
     im.alpha_composite(box, (0, 0))
     im.alpha_composite(sm, ((im.width - sm.width) // 2, box.height + 30))
-    return im
+    return fit_layer(im, TEXT_WIDTH, 265)
 
 
 def endcard():
     im = Image.new("RGB", (W, H), BG)
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(lay)
-    a = text_layer(plan["title"], 120)
+    a = fit_layer(text_layer(plan["title"], 120), TEXT_WIDTH - 70, 135)
     lay.alpha_composite(a, ((W - a.width) // 2, 580))
     t1 = text_layer("感谢观看", 72)
     lay.alpha_composite(t1, ((W - t1.width) // 2, 860))
@@ -426,7 +448,7 @@ for f in range(NF):
         cl = s["cardlayer"]
         if k < 1:
             cl = cl.copy(); cl.putalpha(cl.getchannel("A").point(lambda a: int(a * k)))
-        frame.paste(cl, (x, y + int((1 - k) * 40)), cl)
+        frame.paste(cl, (LEFT, y + 10 + int((1 - k) * 40)), cl)
     else:
         if "vid" in s:
             if "_clip" not in s:
@@ -454,7 +476,7 @@ for f in range(NF):
         hk2 = hk.resize((int(hk.width * sc), int(hk.height * sc)), Image.BILINEAR)
         if k < 1:
             hk2.putalpha(hk2.getchannel("A").point(lambda a: int(a * k)))
-        frame.paste(hk2, ((W - hk2.width) // 2, y + (h - hk2.height) // 2), hk2)
+        frame.paste(hk2, (TEXT_CENTER - hk2.width // 2, y + (h - hk2.height) // 2), hk2)
     if s.get("hllayer"):
         hl = s["hllayer"]
         k = ease((t - s["t0"]) / 0.22)
@@ -462,14 +484,16 @@ for f in range(NF):
         hl2 = hl.resize((max(1, int(hl.width * sc)), max(1, int(hl.height * sc))), Image.BILINEAR) if k < 1 else hl
         if k < 1:
             hl2.putalpha(hl2.getchannel("A").point(lambda a: int(a * k)))
-        frame.paste(hl2, ((W - hl2.width) // 2, 1290 + (hl.height - hl2.height) // 2), hl2)
+        frame.paste(hl2, (TEXT_CENTER - hl2.width // 2, HIGHLIGHT_CENTER - hl2.height // 2), hl2)
     while sub_i < len(sublayers) - 1 and t >= sublayers[sub_i][1]:
         sub_i += 1
     a, b, sl = sublayers[sub_i]
-    if a <= t < b + GAP:
-        frame.paste(sl, ((W - sl.width) // 2, 1580), sl)
+    # 开场大标题已经展示栏目名和导语，避免同一句在下方重复。
+    in_hook = s.get("hook") and subs[sub_i][2] in (plan["title"], plan.get("tagline", "三分钟带你看完"))
+    if a <= t < b + GAP and not in_hook:
+        frame.paste(sl, (TEXT_CENTER - sl.width // 2, SUB_CENTER - sl.height // 2), sl)
     pg = progress[s["item"]]
-    frame.paste(pg, (0, 1790), pg)
+    frame.paste(pg, (0, PROGRESS_Y), pg)
     enc.stdin.write(frame.tobytes())
     if f % 300 == 0:
         print(f"  {t:6.1f}s / {TOTAL:.1f}s", flush=True)
