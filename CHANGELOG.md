@@ -2,6 +2,20 @@
 
 All notable changes to `weekly-news-video` will be documented in this file.
 
+## [v1.3.0] - 2026-12-17
+
+### Added
+- **B站横屏版**：`render.py --landscape` 输出 1920×1080 的 `final_h.mp4`，素材铺满全屏。分镜写在 `episode_h.py`（新模板 `assets/episode_h_template.py`），支持 `pair` 双竖图并排。
+- **4:3 封面**：`cover.py` 多出一张 `封面_横版4x3.jpg`，可用 `box_43` 单独指定裁剪框。
+- 图片镜头也支持 `crop`，避免竖图切掉头。
+- 补充字幕断句、艺人名读音和娱乐类素材的经验。
+
+### Changed
+- `sniff_grab.py` 逐页抓取，某页超时不影响其他页，并过滤更多广告视频。
+- 手动字幕 `sub` 里的逗号、句号等会自动去掉。
+- 查找 `.env` 时，也会看 `WEEKLY_NEWS_HOME` 的上级目录。
+- 16:9 封面的钩子文字收窄，避免压到照片。
+
 ## [v1.2.0] - 2026-12-16
 
 ### Changed

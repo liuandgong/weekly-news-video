@@ -8,7 +8,7 @@ import sys, json, hashlib, pathlib, subprocess, re
 HERE = pathlib.Path(__file__).resolve().parent
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36"
 MAX_SEC = 90
-JUNK = re.compile(r"black-millisecond|auto_common_event|/ad[s]?/|advert|preroll|logo|loading", re.I)
+JUNK = re.compile(r"taboola|gvt1\.com|amagi\.tv|gliastudios\.com/ad|black-millisecond|auto_common_event|/ad[s]?/|advert|preroll|logo|loading", re.I)
 
 
 def probe(path):
@@ -27,8 +27,13 @@ mf = d / "videos.json"
 manifest = json.loads(mf.read_text()) if mf.exists() else {}
 common = set((HERE / "skip_common.txt").read_text().split()) if (HERE / "skip_common.txt").exists() else set()
 have = {v["video"].split("?")[0] for v in manifest.values()}
-r = subprocess.run(["node", str(HERE / "sniff_videos.cjs"), *pages], capture_output=True, text=True, timeout=900); out = r.stdout
-if r.returncode: print("✗ 浏览器出错：", r.stderr.strip()[:500])
+out = ""
+for pg in pages:                     # 一页一页来：某页卡住不影响其他页
+    try:
+        r = subprocess.run(["node", str(HERE / "sniff_videos.cjs"), pg], capture_output=True, text=True, timeout=150); out += r.stdout
+        if r.returncode: print("✗ 浏览器出错：", r.stderr.strip()[:500], flush=True)
+    except subprocess.TimeoutExpired:
+        print("✗ 超时", pg, flush=True)
 for line in out.splitlines():
     parts = line.split("\t")
     if len(parts) < 2 or parts[1].startswith(("ERROR", "blob:")):
@@ -55,5 +60,5 @@ for line in out.splitlines():
         f.unlink(missing_ok=True); continue
     manifest[name] = {"page": page, "video": url, "w": w, "h": h, "dur": round(dur, 1)}
     have.add(key)
-    print(f"  ✓ {item} {name} {w}x{h} {dur:.0f}s  {url[:90]}")
+    print(f"  ✓ {item} {name} {w}x{h} {dur:.0f}s  {url[:90]}", flush=True)
 mf.write_text(json.dumps(manifest, ensure_ascii=False, indent=1))

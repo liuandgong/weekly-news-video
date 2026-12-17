@@ -41,8 +41,20 @@ for name in sys.argv[2:] or [C["photo"]]:
     tag = "" if len(sys.argv) < 3 else f"_{name}"
     im = base(1920, 1080); x = 840; slant(im, photo(name, 1080, 1080), (x, 0), [(x + 190, 0), (1920, 0), (1920, 1080), (x, 1080)])
     d = ImageDraw.Draw(im); d.polygon([(x + 172, 0), (x + 196, 0), (x + 6, 1080), (x - 18, 1080)], fill=OR)
-    words(d, 80, 270, 860, 1.0, 270); im.save(OUT / f"封面_横版16x9{tag}.jpg", quality=95)
+    words(d, 80, 270, 760, 1.0, 270); im.save(OUT / f"封面_横版16x9{tag}.jpg", quality=95)
     for nm, H, ph, k, mx in (("竖版9x16", 1920, 1010, 1.05, 264), ("3x4", 1440, 760, .78, 190)):
         im = base(1080, H); slant(im, photo(name, 1080, ph), (0, 0), [(0, 0), (1080, 0), (1080, ph - 90), (0, ph)])
         d = ImageDraw.Draw(im); d.polygon([(0, ph - 10), (1080, ph - 100), (1080, ph - 78), (0, ph + 12)], fill=OR)
         words(d, 60, ph + 50 * k, 950, k, mx); im.save(OUT / f"封面_{nm}{tag}.jpg", quality=95)
+    # 横 4:3（B站首页推荐封面）：照片在上，钩子一行在下；photos.json 可用 box_43 单独给裁剪框
+    META[name] = dict(META[name], box_wide=META[name].get("box_43", META[name]["box"]))
+    im = base(1440, 1080); ph = 690; slant(im, photo(name, 1440, ph), (0, 0), [(0, 0), (1440, 0), (1440, ph - 70), (0, ph)])
+    d = ImageDraw.Draw(im); d.polygon([(0, ph - 10), (1440, ph - 80), (1440, ph - 58), (0, ph + 12)], fill=OR)
+    s = 200; tot = "".join(C["hook"])
+    while font(s).getlength(tot) > 1320: s -= 2
+    k = .95; b = 74 * k; tw = font(b).getlength(C["series"]); y = ph + 42
+    d.polygon([(78, y), (60 + tw + 74, y), (60 + tw + 57, y + b * 1.5), (60, y + b * 1.5)], fill=OR)
+    d.text((97, y + b * .75), C["series"], font=font(b), fill=WH, anchor="lm"); d.text((60 + tw + 100, y + b * .75), C["date"], font=font(38), fill=(190, 192, 200), anchor="lm")
+    x = 60
+    for t, col in zip(C["hook"], (WH, OR)): d.text((x, y + b * 1.5 + 22 + s * .5), t, font=font(s), fill=col, anchor="lm"); x += font(s).getlength(t)
+    im.save(OUT / f"封面_横版4x3{tag}.jpg", quality=95)

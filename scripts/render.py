@@ -2,7 +2,8 @@
 """一周XX大事 · 竖屏合成器（画面不放品牌名、不放图片/资料来源；出处只留在本地 manifest 和口播稿）
 输入（期目录里）：lines.json（逐句稿）、voice/*.wav + dur.json（配音）、plan.json（分镜）、assets/<条目>/（新闻图片 + manifest.json）
 输出：期目录/out/ 下的 voice.wav、bgm.wav、video.mp4（无声）和最终成片。
-用法：python -I render.py 期目录 [--preview 秒数]
+用法：python -I render.py 期目录 [--preview 秒数] [--landscape]
+--landscape：1920×1080 横屏（B站），素材铺满全屏、少放字；分镜用 plan_h.json；输出 final_h.mp4，不动竖屏 final.mp4
 """
 import sys, json, re, pathlib, subprocess
 import numpy as np
@@ -13,11 +14,13 @@ PREVIEW = float(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys
 OUT = EP / "out"; OUT.mkdir(exist_ok=True)
 TOOLS = pathlib.Path(__file__).resolve().parent
 
-W, H, FPS = 1080, 1920, 30
+LAND = "--landscape" in sys.argv
+W, H, FPS = (1920, 1080, 30) if LAND else (1080, 1920, 30)
+SFX = "_h" if LAND else ""
 ORANGE = (254, 88, 44)
 BG = (13, 14, 19)
 # 1080×1920 抖音竖屏。素材可铺满宽度，文字避开导航、右侧操作栏和底部评论。
-PANEL = (0, (H - 810) // 2, W, 810)
+PANEL = (0, 0, W, H) if LAND else (0, (H - 810) // 2, W, 810)   # x, y, w, h（横屏素材铺满全屏）
 LEFT, RIGHT = 100, 912
 TEXT_WIDTH = RIGHT - LEFT
 TEXT_CENTER = (LEFT + RIGHT) // 2
@@ -25,6 +28,8 @@ TAG_Y, HEAD_CENTER, PROGRESS_Y = 252, 353, 407
 HIGHLIGHT_CENTER = 493
 SUB_CENTER = 1220
 CARD_HEIGHT = 600
+SUB_Y = 978                          # 横屏字幕位置
+LABEL_SEC = 2.4                      # 横屏：每条开头左下角的小标题显示几秒
 GAP, ITEM_GAP, LEAD, ENDCARD = 0.10, 0.22, 0.15, 3.2
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from common import font_file
@@ -41,7 +46,7 @@ def font(size, bold=True):
 # ---------- 时间轴 ----------
 lines = json.loads((EP / "lines.json").read_text())
 dur = json.loads((EP / "voice" / "dur.json").read_text())
-plan = json.loads((EP / "plan.json").read_text())
+plan = json.loads((EP / ("plan_h.json" if LAND else "plan.json")).read_text())
 items = list(plan["items"].keys())
 t = LEAD
 prev_item = None
@@ -115,7 +120,7 @@ def best_cut(p):
 
 subs = []
 for L in lines:
-    cs = L["sub"].split("|") if L.get("sub") else chunks(L["text"])
+    cs = [re.sub(r"[，。；：]+", " ", c).strip() for c in L["sub"].split("|")] if L.get("sub") else chunks(L["text"])
     ws = [sum(weight(c) for c in x) for x in cs]
     tot = sum(ws)
     t0 = L["start"]
@@ -161,7 +166,12 @@ class Clip:
         self.n, self.frame = -1, None
         x0, y0, x1, y1 = s.get("crop", [0, 0, 1, 1])
         vf = f"crop=iw*{x1-x0:.4f}:ih*{y1-y0:.4f}:iw*{x0:.4f}:ih*{y0:.4f}:exact=1,"
-        if s.get("fit"):
+        fit = s.get("fit")
+        if LAND and not fit:
+            a, b = map(int, subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                                            "-of", "csv=p=0", str(EP / "videos" / ref)], capture_output=True, text=True).stdout.strip().split(",")[:2])
+            fit = a * (x1 - x0) / (b * (y1 - y0)) < 1.6
+        if fit:
             vf += (f"split[a][b];[a]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},gblur=sigma=24,eq=brightness=-0.25[c];"
                    f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos[d];[c][d]overlay=(W-w)/2:(H-h)/2,")
         else:
@@ -207,7 +217,7 @@ def cover(img, w, h):
 
 
 def blurred_bg(img):
-    small = cover(img, 270, 480).filter(ImageFilter.GaussianBlur(14))
+    small = cover(img, *((480, 270) if LAND else (270, 480))).filter(ImageFilter.GaussianBlur(14))
     bg = small.resize((W, H), Image.BILINEAR)
     return Image.blend(bg, Image.new("RGB", (W, H), BG), 0.62)
 
@@ -215,6 +225,25 @@ def blurred_bg(img):
 def rounded(size, r, fill):
     im = Image.new("RGBA", size, (0, 0, 0, 0))
     ImageDraw.Draw(im).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), r, fill=fill)
+    return im
+
+
+def fit_text(txt, size, width, *a):
+    """字太长就缩小，直到放得下。"""
+    while font(size).getlength(txt) > width:
+        size -= 2
+    return text_layer(txt, size, *a)
+
+
+def hl_layer_land(l1, l2):
+    """横屏：左下角一小块，不占画面中间。"""
+    a, b = text_layer(l1, 40, (255, 255, 255), 5, (0, 0, 0)), fit_text(l2, 72, 760, (255, 255, 255))
+    pad = 26
+    box = rounded((b.width + pad * 2, b.height + pad + 8), 18, ORANGE + (255,))
+    box.alpha_composite(b, (pad, pad // 2 + 4))
+    im = Image.new("RGBA", (max(a.width, box.width), a.height + 14 + box.height), (0, 0, 0, 0))
+    im.alpha_composite(a, (0, 0))
+    im.alpha_composite(box, (0, a.height + 14))
     return im
 
 
@@ -226,6 +255,8 @@ def fit_layer(layer, width, height):
 
 
 def hl_layer(l1, l2):
+    if LAND:
+        return hl_layer_land(l1, l2)
     # 单行花字放在进度条下，给画面下方的字幕留出独立空间。
     a = text_layer(l1, 36, stroke=2)
     b = text_layer(l2, 52)
@@ -237,7 +268,50 @@ def hl_layer(l1, l2):
     return fit_layer(im, TEXT_WIDTH, 84)
 
 
+def card_layer_land(card):
+    w, h = 1180, 860
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    im.alpha_composite(rounded((w - 80, h - 60), 36, (13, 14, 19, 225)), (40, 30))
+    d = ImageDraw.Draw(im)
+    tl = text_layer(card["title"], 64, ORANGE)
+    im.alpha_composite(tl, ((w - tl.width) // 2, 90))
+    d.line((w / 2 - 60, 90 + tl.height + 22, w / 2 + 60, 90 + tl.height + 22), fill=ORANGE, width=6)
+    top = 90 + tl.height + 70
+    if "bars" in card:
+        mx = max(v for _, v in card["bars"])
+        rowh = (h - top - 110) / len(card["bars"])
+        for i, (lab, v) in enumerate(card["bars"]):
+            cy = top + i * rowh + rowh / 2
+            lt = text_layer(lab, 44)
+            im.alpha_composite(lt, (110, int(cy - lt.height / 2)))
+            bw = int(560 * v / mx)
+            d.rounded_rectangle((330, cy - 22, 330 + bw, cy + 22), 10, fill=ORANGE)
+            vt = text_layer(f"{v}%", 44, ORANGE)
+            im.alpha_composite(vt, (330 + bw + 20, int(cy - vt.height / 2)))
+        if card.get("note"):
+            nt = text_layer(card["note"], 30, (170, 170, 180), bold=False)
+            im.alpha_composite(nt, ((w - nt.width) // 2, h - 95))
+    else:
+        rows = card["rows"]
+        rowh = min(130, (h - top - 70) / len(rows))
+        for i, (lab, val) in enumerate(rows):
+            cy = top + i * rowh + rowh / 2
+            if val:
+                lt = text_layer(lab, 52)
+                vt = text_layer(val, 58, ORANGE)
+                im.alpha_composite(lt, (120, int(cy - lt.height / 2)))
+                im.alpha_composite(vt, (w - 120 - vt.width, int(cy - vt.height / 2)))
+                if i < len(rows) - 1:
+                    d.line((120, cy + rowh / 2, w - 120, cy + rowh / 2), fill=(60, 62, 70), width=2)
+            else:
+                lt = text_layer(lab, 60)
+                im.alpha_composite(lt, ((w - lt.width) // 2, int(cy - lt.height / 2)))
+    return im
+
+
 def card_layer(card):
+    if LAND:
+        return card_layer_land(card)
     # 信息卡和字幕各占独立高度。最多五行，额外预留入场动画的 40 px。
     w, h = TEXT_WIDTH, CARD_HEIGHT
     im = rounded((w, h), 32, (13, 14, 19, 230))
@@ -282,6 +356,18 @@ def card_layer(card):
 
 
 def header_layer(item):
+    if LAND:                                    # 只在每条开头出现 2 秒多
+        tl = fit_text(plan["items"][item], 60, 800)
+        nonum = item in plan.get("nonum", [])
+        nt = None if nonum else text_layer(f"{items.index(item) + 1:02d}", 60)
+        nw = 0 if nonum else nt.width + 44
+        im = Image.new("RGBA", (nw + tl.width + 56, 96), (0, 0, 0, 0))
+        ImageDraw.Draw(im).rounded_rectangle((0, 0, im.width - 1, 95), 16, fill=(13, 14, 19, 215))
+        if nt:
+            ImageDraw.Draw(im).rounded_rectangle((0, 0, nw, 95), 16, fill=ORANGE)
+            im.alpha_composite(nt, (22, (96 - nt.height) // 2))
+        im.alpha_composite(tl, (nw + 26, (96 - tl.height) // 2))
+        return im
     im = Image.new("RGBA", (W, PROGRESS_Y))
     tag = fit_layer(text_layer(f"{plan['title']} · {plan['range']}", 36, (220, 220, 225)), TEXT_WIDTH, 46)
     im.alpha_composite(tag, (LEFT, TAG_Y))
@@ -315,6 +401,8 @@ def progress_layer(item):
 
 
 def sub_layer(txt):
+    if LAND:
+        return text_layer(txt, 56 if dwidth(txt) <= 15 else max(40, int(56 * 15 / dwidth(txt))), (255, 255, 255), 7, (0, 0, 0))
     sl = fit_layer(text_layer(txt, 56, stroke=3), TEXT_WIDTH - 40, 68)
     plate = rounded((sl.width + 40, sl.height + 22), 16, (8, 9, 14, 195))
     plate.alpha_composite(sl, (20, 11))
@@ -322,8 +410,13 @@ def sub_layer(txt):
 
 
 def hook_layer():
-    big = text_layer(plan["title"], 104)
     pad = 40
+    if LAND:                                    # 参考栏目的做法：右下角小角标
+        big = text_layer(plan["title"], 64)
+        box = rounded((big.width + 64, big.height + 44), 18, ORANGE + (255,))
+        box.alpha_composite(big, (32, 20))
+        return box
+    big = fit_text(plan["title"], 104, 900)
     box = rounded((big.width + pad * 2, big.height + 50), 30, ORANGE + (255,))
     box.alpha_composite(big, (pad, 22))
     sm = text_layer(plan.get("tagline", "三分钟带你看完"), 50, (255, 255, 255), 6, (0, 0, 0))
@@ -337,24 +430,27 @@ def endcard():
     im = Image.new("RGB", (W, H), BG)
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(lay)
-    a = fit_layer(text_layer(plan["title"], 120), TEXT_WIDTH - 70, 135)
-    lay.alpha_composite(a, ((W - a.width) // 2, 580))
+    dy = lambda v: int((v - 580) * 0.86 + 230) if LAND else v
+    a = text_layer(plan["title"], 120)
+    if not LAND:
+        a = fit_layer(a, TEXT_WIDTH - 70, 135)
+    lay.alpha_composite(a, ((W - a.width) // 2, dy(580)))
     t1 = text_layer("感谢观看", 72)
-    lay.alpha_composite(t1, ((W - t1.width) // 2, 860))
-    d.line((W / 2 - 90, 980, W / 2 + 90, 980), fill=ORANGE, width=6)
+    lay.alpha_composite(t1, ((W - t1.width) // 2, dy(860)))
+    d.line((W / 2 - 90, dy(980), W / 2 + 90, dy(980)), fill=ORANGE, width=6)
     parts = [("关注我", ORANGE), ("，每周更新", (255, 255, 255))]
     ls = [text_layer(p, 46, c) for p, c in parts]
     x = (W - sum(l.width for l in ls)) // 2
     for l in ls:
-        lay.alpha_composite(l, (x, 1030)); x += l.width
-    labels = ["点赞", "收藏", "转发"]
+        lay.alpha_composite(l, (x, dy(1030))); x += l.width
+    labels = ["点赞", "投币", "收藏"] if LAND else ["点赞", "收藏", "转发"]
     bw, gap = 190, 40
     x = (W - (bw * 3 + gap * 2)) // 2
     for lab in labels:
         b = rounded((bw, 84), 42, (245, 245, 245, 255))
         tl = text_layer(lab, 40, (30, 30, 30))
         b.alpha_composite(tl, ((bw - tl.width) // 2, (84 - tl.height) // 2 - 4))
-        lay.alpha_composite(b, (x, 1160)); x += bw + gap
+        lay.alpha_composite(b, (x, dy(1160))); x += bw + gap
     im.paste(lay, (0, 0), lay)
     return im
 
@@ -362,9 +458,22 @@ def endcard():
 # ---------- 预计算每个镜头 ----------
 print("准备镜头…")
 for s in shots:
+    if "pair" in s:                                        # 横屏：两张竖图并排，中间留缝
+        ims = []
+        for ref, (x0, y0, x1, y1) in s["pair"]:
+            q = Image.open(asset(ref)).convert("RGB")
+            q = q.crop((int(q.width * x0), int(q.height * y0), int(q.width * x1), int(q.height * y1)))
+            ims.append(q.resize((round(q.width * H / q.height), H), Image.LANCZOS))
+        s["image"] = Image.new("RGB", (sum(q.width for q in ims) + 16 * (len(ims) - 1), H), BG); xx = 0
+        for q in ims: s["image"].paste(q, (xx, 0)); xx += q.width + 16
     if "img" in s:
         path = asset(s["img"])
         s["image"] = Image.open(path).convert("RGB")
+        if s.get("crop"):                                  # 图片也能裁：竖图要指定，不然默认居中会切掉头
+            x0, y0, x1, y1 = s["crop"]; iw, ih = s["image"].size
+            s["image"] = s["image"].crop((int(iw * x0), int(ih * y0), int(iw * x1), int(ih * y1)))
+    if LAND and s.get("image") and not s.get("pan") and s["image"].width / s["image"].height < 1.45:
+        s["fit"] = True                                    # 太窄的图完整显示，两边模糊
     if "vid" in s:
         c = Clip(s); s["image"] = c.at(0); c.close()      # 首帧做模糊背景，正式播放时再开
     if "bg" in s:
@@ -383,6 +492,15 @@ headers = {it: header_layer(it) for it in items}
 progress = {it: progress_layer(it) for it in items}
 sublayers = [(a, b, sub_layer(txt)) for a, b, txt in subs]
 END = endcard()
+item_start = {}
+for s in shots:                                            # 开场 hook 镜头不算，小标题从正文第一镜开始
+    if not s.get("hook"):
+        item_start.setdefault(s["item"], s["t0"])
+for s in shots:
+    item_start.setdefault(s["item"], s["t0"])
+SHADE = Image.new("RGBA", (W, 260), (0, 0, 0, 0))
+for yy in range(260):
+    ImageDraw.Draw(SHADE).line((0, yy, W, yy), fill=(0, 0, 0, int(150 * (yy / 260) ** 1.5)))
 
 
 def ease(x):
@@ -401,7 +519,8 @@ def panel_image(s, p):
         return big.crop((0, off, w, off + h))
     if s.get("fit"):
         if "_fit" not in s:
-            r = min((w - 40) / img.width, (h - 40) / img.height)
+            m = 0 if LAND else 40
+            r = min((w - m) / img.width, (h - m) / img.height)
             fim = img.resize((int(img.width * r), int(img.height * r)), Image.LANCZOS)
             base = Image.blend(cover(img, w, h).filter(ImageFilter.GaussianBlur(18)), Image.new("RGB", (w, h), BG), 0.5)
             base.paste(fim, ((w - fim.width) // 2, (h - fim.height) // 2))
@@ -422,8 +541,8 @@ def panel_image(s, p):
 
 # ---------- 逐帧渲染 ----------
 enc = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-                        "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-                        "-pix_fmt", "yuv420p", str(OUT / "video.mp4")], stdin=subprocess.PIPE)
+                        "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "17" if LAND else "19",
+                        "-pix_fmt", "yuv420p", str(OUT / f"video{SFX}.mp4")], stdin=subprocess.PIPE)
 si = 0
 sub_i = 0
 for f in range(NF):
@@ -448,7 +567,8 @@ for f in range(NF):
         cl = s["cardlayer"]
         if k < 1:
             cl = cl.copy(); cl.putalpha(cl.getchannel("A").point(lambda a: int(a * k)))
-        frame.paste(cl, (LEFT, y + 10 + int((1 - k) * 40)), cl)
+        cx, cy = ((W - cl.width) // 2, y + 40) if LAND else (LEFT, y + 10)
+        frame.paste(cl, (cx, cy + int((1 - k) * 40)), cl)
     else:
         if "vid" in s:
             if "_clip" not in s:
@@ -465,10 +585,18 @@ for f in range(NF):
             pim = pim.resize((int(w * z), int(h * z)), Image.BILINEAR).crop(
                 (int(w * (z - 1) / 2), int(h * (z - 1) / 2), int(w * (z - 1) / 2) + w, int(h * (z - 1) / 2) + h))
         frame.paste(pim, (x, y))
-    d = ImageDraw.Draw(frame)
-    d.rectangle((0, y + h, W, y + h + 6), fill=ORANGE)
-    hd = headers[s["item"]]
-    frame.paste(hd, (0, 0), hd)
+    if LAND:
+        frame.paste(SHADE, (0, H - SHADE.height), SHADE)    # 底部轻微压暗，字幕才看得清
+        it0 = item_start[s["item"]]; age = t - it0
+        if not s.get("hook") and age < LABEL_SEC:
+            k = min(ease(age / 0.3), min(1, (LABEL_SEC - age) / 0.25))
+            hd = headers[s["item"]].copy(); hd.putalpha(hd.getchannel("A").point(lambda a: int(a * k)))
+            frame.paste(hd, (80 - int((1 - ease(age / 0.3)) * 60), 830), hd)
+    else:
+        d = ImageDraw.Draw(frame)
+        d.rectangle((0, y + h, W, y + h + 6), fill=ORANGE)
+        hd = headers[s["item"]]
+        frame.paste(hd, (0, 0), hd)
     if s.get("hooklayer"):
         hk = s["hooklayer"]
         k = ease((t - 0.05) / 0.3)
@@ -476,24 +604,26 @@ for f in range(NF):
         hk2 = hk.resize((int(hk.width * sc), int(hk.height * sc)), Image.BILINEAR)
         if k < 1:
             hk2.putalpha(hk2.getchannel("A").point(lambda a: int(a * k)))
-        frame.paste(hk2, (TEXT_CENTER - hk2.width // 2, y + (h - hk2.height) // 2), hk2)
-    if s.get("hllayer"):
+        frame.paste(hk2, (W - hk2.width - 80, 800) if LAND else (TEXT_CENTER - hk2.width // 2, y + (h - hk2.height) // 2), hk2)
+    hl0 = max(s["t0"], item_start[s["item"]] + LABEL_SEC) if LAND else s["t0"]   # 横屏：小标题消失后才出花字
+    if s.get("hllayer") and t >= hl0:
         hl = s["hllayer"]
-        k = ease((t - s["t0"]) / 0.22)
+        k = ease((t - hl0) / 0.22)
         sc = 0.82 + 0.18 * k
         hl2 = hl.resize((max(1, int(hl.width * sc)), max(1, int(hl.height * sc))), Image.BILINEAR) if k < 1 else hl
         if k < 1:
             hl2.putalpha(hl2.getchannel("A").point(lambda a: int(a * k)))
-        frame.paste(hl2, (TEXT_CENTER - hl2.width // 2, HIGHLIGHT_CENTER - hl2.height // 2), hl2)
+        frame.paste(hl2, (80, 930 - hl2.height) if LAND else (TEXT_CENTER - hl2.width // 2, HIGHLIGHT_CENTER - hl2.height // 2), hl2)
     while sub_i < len(sublayers) - 1 and t >= sublayers[sub_i][1]:
         sub_i += 1
     a, b, sl = sublayers[sub_i]
-    # 开场大标题已经展示栏目名和导语，避免同一句在下方重复。
-    in_hook = s.get("hook") and subs[sub_i][2] in (plan["title"], plan.get("tagline", "三分钟带你看完"))
+    # 竖屏开场大标题已经展示栏目名和导语，避免同一句在下方重复。横屏开场只有小角标，字幕照常显示。
+    in_hook = not LAND and s.get("hook") and subs[sub_i][2] in (plan["title"], plan.get("tagline", "三分钟带你看完"))
     if a <= t < b + GAP and not in_hook:
-        frame.paste(sl, (TEXT_CENTER - sl.width // 2, SUB_CENTER - sl.height // 2), sl)
-    pg = progress[s["item"]]
-    frame.paste(pg, (0, PROGRESS_Y), pg)
+        frame.paste(sl, ((W - sl.width) // 2, SUB_Y) if LAND else (TEXT_CENTER - sl.width // 2, SUB_CENTER - sl.height // 2), sl)
+    if not LAND:
+        pg = progress[s["item"]]
+        frame.paste(pg, (0, PROGRESS_Y), pg)
     enc.stdin.write(frame.tobytes())
     if f % 300 == 0:
         print(f"  {t:6.1f}s / {TOTAL:.1f}s", flush=True)
@@ -517,15 +647,15 @@ subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(
 bgm = OUT / "bgm.wav"
 if not bgm.exists() or PREVIEW is None:
     subprocess.run([sys.executable, "-I", str(TOOLS / "bgm.py"), str(bgm), f"{TOTAL:.2f}", "120"], check=True)
-final = OUT / ("preview.mp4" if PREVIEW else "final.mp4")
+final = OUT / (f"preview{SFX}.mp4" if PREVIEW else f"final{SFX}.mp4")
 # 人声 -16 LUFS 左右，BGM 压到人声下面并在人声出现时自动避让；整体响度 -14 LUFS（短视频平台标准）
 fc = ("[1:a]loudnorm=I=-16:TP=-2:LRA=7,asplit=2[v][sc];"
       "[2:a]atrim=0:%.2f,volume=0.22[m];"
       "[m][sc]sidechaincompress=threshold=0.03:ratio=4:attack=20:release=350[md];"
       "[v][md]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=9[a]") % TOTAL
-subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(OUT / "video.mp4"), "-i", str(OUT / "voice.wav"), "-i", str(bgm),
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(OUT / f"video{SFX}.mp4"), "-i", str(OUT / "voice.wav"), "-i", str(bgm),
                 "-filter_complex", fc, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-ar", "48000", "-shortest", "-movflags", "+faststart", str(final)], check=True)
-json.dump([{k: v for k, v in s.items() if k in ("line", "item", "img", "vid", "t0", "t1")} for s in shots],
-          open(OUT / "shots.json", "w"), ensure_ascii=False, indent=1)
+json.dump([{k: v for k, v in s.items() if k in ("line", "item", "img", "pair", "vid", "t0", "t1")} for s in shots],
+          open(OUT / f"shots{SFX}.json", "w"), ensure_ascii=False, indent=1)
 print("✓", final)

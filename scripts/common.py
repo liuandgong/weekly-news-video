@@ -30,10 +30,12 @@ def font_file(style="bold"):
 
 
 def setting(name, default=None):
-    """先看环境变量，再看 .env：WEEKLY_NEWS_HOME、当前目录和上级目录、skill 目录。"""
+    """先看环境变量，再看 .env：WEEKLY_NEWS_HOME 和当前目录（都包括上级目录）、skill 目录。"""
     if os.environ.get(name):
         return os.environ[name]
-    dirs = [pathlib.Path(os.environ["WEEKLY_NEWS_HOME"]).expanduser()] if os.environ.get("WEEKLY_NEWS_HOME") else []
+    home = os.environ.get("WEEKLY_NEWS_HOME")
+    home = pathlib.Path(home).expanduser().resolve() if home else None
+    dirs = [home, *home.parents] if home else []
     cwd = pathlib.Path.cwd()
     for d in [*dirs, cwd, *cwd.parents, SKILL]:
         f = d / ".env"

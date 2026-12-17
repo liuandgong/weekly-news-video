@@ -2,11 +2,11 @@
 
 # weekly-news-video
 
-> Version: `v1.2.0` ｜ [Changelog](./CHANGELOG.md)
+> Version: `v1.3.0` ｜ [Changelog](./CHANGELOG.md)
 
-An end-to-end AI Agent skill for producing **~3-minute vertical weekly news recap videos (1080×1920)** and **3 cover variants** on any topic (Sports, AI, Auto, Tech, Finance, etc.) in Chinese.
+An end-to-end AI Agent skill for producing **~3-minute vertical weekly news recap videos (1080×1920)** and **4 cover variants** on any topic (Sports, AI, Auto, Tech, Finance, etc.) in Chinese.
 
-Given a topic, the agent automates: **Beijing-time week calculation → news search & date verification → heat-based ranking → real image/video scraping → MiniMax TTS voiceover → storyboarding & vertical video rendering → frame-by-frame & ASR verification → 3-size cover generation**.
+Given a topic, the agent automates: **Beijing-time week calculation → news search & date verification → heat-based ranking → real image/video scraping → MiniMax TTS voiceover → storyboarding & vertical video rendering → frame-by-frame & ASR verification → 4-size cover generation**.
 
 ---
 
@@ -18,7 +18,8 @@ Given a topic, the agent automates: **Beijing-time week calculation → news sea
 - **Douyin layout** keeps the footage vertically centered and reserves room for navigation, reactions and comments. Check the preview on your target device.
 - **Broadcast-Ready Output**: 1080×1920 @ 30fps, segmented progress bar, summary info cards, original 120 BPM ducked BGM, and loudness normalization (`-16 to -14 LUFS`, true peak `< -1 dBFS`).
 - **Quality Gates**: Pre-render validation (`check.py pre`), post-render frame sheet review (`check.py post`), and Whisper ASR verification (`transcribe.py`).
-- **Multi-Format Covers**: Generates **9:16 Vertical**, **16:9 Horizontal**, and **3:4** covers in one command.
+- **Multi-Format Covers**: Generates **9:16 Vertical**, **16:9 Horizontal**, **3:4**, and **4:3 (Bilibili)** covers in one command.
+- **Bilibili Landscape Cut**: `render.py --landscape` renders a full-bleed 1920×1080 version from a separate storyboard, reusing the same script and voiceover.
 
 ---
 
@@ -30,7 +31,7 @@ Given a topic, the agent automates: **Beijing-time week calculation → news sea
 4. **Script & Storyboard**: Write `episode.py` (~950–1,050 Chinese characters) to generate `lines.json`, `plan.json`, and `口播稿.md`.
 5. **Voiceover**: Run `tts.py` (MiniMax `speech-2.8-hd`, `male-qn-jingying`, `1.35x` speed, auto-trimmed silence).
 6. **Check, Render & Verify**: `check.py pre` → `render.py` → `check.py post` → `transcribe.py`.
-7. **Covers**: Run `find_photo.py` (or stage verified news portraits) and `cover.py`, then inspect all 3 outputs.
+7. **Covers**: Run `find_photo.py` (or stage verified news portraits) and `cover.py`, then inspect all 4 outputs.
 8. **Deliver**: Export final MP4 and covers to `$WEEKLY_NEWS_HOME/成片/`.
 
 ---
@@ -47,7 +48,8 @@ weekly-news-video/
 ├── requirements.txt          # Python dependencies (numpy, pillow, faster-whisper)
 ├── .env.example              # Environment template (MINIMAX_API_KEY, etc.)
 ├── assets/
-│   └── episode_template.py   # Script & storyboard template
+│   ├── episode_template.py   # Script & storyboard template
+│   └── episode_h_template.py # Bilibili landscape storyboard template
 ├── references/               # Detailed guidelines (in Chinese)
 │   ├── 选题和文案.md
 │   ├── 素材.md
