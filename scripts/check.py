@@ -39,18 +39,23 @@ if mode == "pre":
         sh = P["shots"].get(i)
         if not sh: X(f"{i} 没有镜头"); continue
         tw = sum(s.get("w", 1) for s in sh)
+        cur_it = l["item"]
         for s in sh:
+            allow_cross = (cur_it in P.get("nonum", [])) or bool(s.get("hook"))
             d = D[i] * s.get("w", 1) / tw; tot += d; lens.append(d)
             if d > 5.5: W(f"{i} 有个镜头 {d:.1f} 秒，偏长")
             if d < .7: W(f"{i} 有个镜头 {d:.1f} 秒，太短看不清")
             if s.get("hl") and len(s["hl"][1]) > 11: W(f"{i} 花字太长：{s['hl'][1]}")
             if "vid" in s:
                 vid += d; f, _, ss = s["vid"].partition("@"); p = EP / "videos" / f; used[s["vid"]] = used.get(s["vid"], 0) + 1
+                ref_it = f.split("/")[0]
+                if not allow_cross and ref_it != cur_it: X(f"{i} 串用了别的条目素材：{s['vid']}（当前条目是 {cur_it}）")
                 if not p.exists(): X(f"{i} 找不到视频 {f}")
                 elif float(ss or 0) + d + .4 > probe(p): X(f"{i} 视频不够长：{s['vid']} 需要 {d:.1f} 秒")
             for k in ("img", "bg"):
                 if k in s:
                     it, idx = s[k].split("/"); t = EP / "review" / f"{it}.txt"
+                    if not allow_cross and it != cur_it: X(f"{i} 串用了别的条目素材：{s[k]}（当前条目是 {cur_it}）")
                     if not t.exists() or not re.search(rf"^{idx} ", t.read_text(), re.M): X(f"{i} 找不到图片 {s[k]}（先跑 contact.py）")
     for k, c in used.items():
         if c > 1: W(f"同一段视频用了 {c} 次：{k}")

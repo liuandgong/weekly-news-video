@@ -2,7 +2,7 @@
 
 # weekly-news-video
 
-> Version: `v1.3.0` ｜ [Changelog](./CHANGELOG.md)
+> Version: `v1.4.0` ｜ [Changelog](./CHANGELOG.md)
 
 An end-to-end AI Agent skill for producing **~3-minute vertical weekly news recap videos (1080×1920)** and **4 cover variants** on any topic (Sports, AI, Auto, Tech, Finance, etc.) in Chinese.
 

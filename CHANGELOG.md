@@ -2,6 +2,13 @@
 
 All notable changes to `weekly-news-video` will be documented in this file.
 
+## [v1.4.0] - 2026-12-17
+
+### Added
+- **跨条目素材审计**（`scripts/check.py`、`SKILL.md`）：`check.py pre` 强制拦截跨条目串用视频/图片/背景素材（开场 `hook` 与 `nonum` 总结条除外），防止画面与字幕不符。
+- **竖屏发布文案规范**（`SKILL.md`）：竖屏交付统一输出 20 字以内标题（含标点与数字）及简洁版带话题简介（1–2 句概括 + 互动 + 3–5 个 `#话题` 标签）。
+- **独立垂直主题信源机制**（`references/选题和文案.md`、`references/小篮球信源.md`）：支持按垂直主题维护独立信源表，新增小篮球信源表作为参考，不影响其他选题流程。
+
 ## [v1.3.0] - 2026-12-17
 
 ### Added

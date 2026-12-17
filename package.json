@@ -1,6 +1,6 @@
 {
   "name": "weekly-news-video",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "一周XX大事新闻快讯竖屏视频全流程 AI Agent Skill（搜新闻、核日期、抓真实图文视频、MiniMax 配音、竖屏和横屏渲染、四尺寸封面）",
   "private": true,
   "dependencies": {
