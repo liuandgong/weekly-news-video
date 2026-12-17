@@ -28,7 +28,7 @@ Given a topic, the agent automates: **Beijing-time week calculation → news sea
 1. **Initialize Episode**: Run `week.py` and `new_episode.py` to scaffold the episode directory.
 2. **Research & Rank**: Gather ~20 candidates, verify dates, and rank the top 10–12 stories in `news.json`.
 3. **Collect & Review Media**: Run `grab_images.py` and `sniff_grab.py`, then inspect `contact.py` / `vsheet.py` sheets visually.
-4. **Script & Storyboard**: Write `episode.py` (~950–1,050 Chinese characters) to generate `lines.json`, `plan.json`, and `口播稿.md`.
+4. **Script & Storyboard**: Write `episode.py` (~900–1,000 Chinese characters) to generate `lines.json`, `plan.json`, and `口播稿.md`.
 5. **Voiceover**: Run `tts.py` (MiniMax `speech-2.8-hd`, `male-qn-jingying`, `1.35x` speed, auto-trimmed silence).
 6. **Check, Render & Verify**: `check.py pre` → `render.py` → `check.py post` → `transcribe.py`.
 7. **Covers**: Run `find_photo.py` (or stage verified news portraits) and `cover.py`, then inspect all 4 outputs.

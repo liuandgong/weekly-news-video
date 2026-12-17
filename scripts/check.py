@@ -17,13 +17,14 @@ if mode == "pre":
     if P["range"] != f"{a.month}.{a.day}–{b.month}.{b.day}": X(f"画面日期 {P['range']} 和 news.json 的周不一致")
     news = {n["id"]: n for n in N["items"]}
     for it in P["items"]:
-        if it in P.get("nonum", []) or it == "next": continue
+        if it in P.get("nonum", []): continue
         n = news.get(it)
         if not n: X(f"{it} 没登记在 news.json"); continue
         if not a <= date.fromisoformat(n["date"]) <= b: X(f"{it} 发生在 {n['date']}，不在本周（北京时间）")
         if not n.get("sources"): X(f"{it} 没有来源链接")
     if N["hook_item"] not in news: X("news.json 没写 hook_item（封面钩子对应哪条新闻）")
     elif N["hook_item"] != list(P["items"])[0]: W("封面钩子不是第一条新闻，确认是不是故意的")
+    if "next" in P["items"] or any(w in t for t in P["items"].values() for w in ("接下来看什么", "下期预告", "下周看点")): X("不要“接下来看什么”或下期预告")
     if "sum" not in P["items"]: X("结尾没有“本周总结”")
     txt = json.dumps([P, [l["text"] for l in L]], ensure_ascii=False)
     for w in ("图源", "来源：", "资料图", "资料视频", "上热搜"):

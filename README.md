@@ -26,7 +26,7 @@
 1. **建期目录**：`week.py` 计算上周日期 → `new_episode.py` 创建项目期目录。
 2. **选题与核实**：检索 20 条左右候选新闻，按中国观众视角的热度从大到小筛选 10–12 条写入 `news.json`。
 3. **抓素材与审片**：`grab_images.py` / `sniff_grab.py` 抓取图文视频，通过 `contact.py` / `vsheet.py` 生成缩略图逐张筛选。
-4. **写稿与分镜**：编辑 `episode.py`（950–1050 字），运行生成 `lines.json`、`plan.json`、`口播稿.md`。
+4. **写稿与分镜**：编辑 `episode.py`（900–1000 字），运行生成 `lines.json`、`plan.json`、`口播稿.md`。
 5. **配音**：`tts.py` 调用 MiniMax（`speech-2.8-hd`，`male-qn-jingying`，`1.35` 倍速）逐句生成音频并自动裁剪首尾静音。
 6. **预检、渲染与校验**：`check.py pre` → `render.py` → `check.py post`（逐帧看图）→ `transcribe.py`（ASR 核对）。
 7. **封面制作**：`find_photo.py` 检索或使用新闻实拍人像，运行 `cover.py` 输出四张封面并逐张检查。

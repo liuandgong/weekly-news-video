@@ -14,6 +14,7 @@ All notable changes to `weekly-news-video` will be documented in this file.
 - `sniff_grab.py` 逐页抓取，某页超时不影响其他页，并过滤更多广告视频。
 - 手动字幕 `sub` 里的逗号、句号等会自动去掉。
 - 查找 `.env` 时，也会看 `WEEKLY_NEWS_HOME` 的上级目录。
+- 去掉“接下来看什么”段落，`check.py pre` 会拦下这类预告；全片字数改为约 900–1000 字。
 - 16:9 封面的钩子文字收窄，避免压到照片。
 
 ## [v1.2.0] - 2026-12-16

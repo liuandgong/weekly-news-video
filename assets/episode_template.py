@@ -7,7 +7,6 @@ TITLE, RANGE = "__TITLE__", "__RANGE__"
 TAGLINE = "三分钟带你看完"
 ITEMS = [                       # (id, 画面标题：不超过 9 字最好)
     # ("mas", "玛莎拉蒂牵手华为"),
-    ("next", "接下来看什么"),
     ("sum", "本周总结"),          # 不编号
 ]
 LINES, SHOTS = [], {}
